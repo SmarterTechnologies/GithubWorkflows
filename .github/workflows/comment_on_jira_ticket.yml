@@ -3,43 +3,62 @@ on:
   workflow_call:
     inputs:
       ticketId:
-        description: "String containing ticket id"
+        description: "String containing the ticket id, e.g. a branch name"
         required: true
         type: string
       jiraMessage:
-        description: "Message to write on Jira ticket"
         required: true
         type: string
+      projectKeys:
+        description: "Jira project keys to look for, separated by |"
+        required: false
+        type: string
+        default: "SOF|WP"
     secrets:
-      jiraUsername:
-        required: true
-      jiraHost:
-        required: true
-      jiraToken:
-        required: true
+      jiraWebhookUrl:
+        required: false
+        description: "URL of the Jira Automation incoming webhook"
+      jiraWebhookSecret:
+        required: false
+        description: "Secret of the Jira Automation incoming webhook"
 
 jobs:
   comment-on-jira-ticket:
     name: Comment on Jira Ticket
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
-      - name: Login to Jira
-        uses: atlassian/gajira-login@master
-        env:
-          JIRA_BASE_URL: ${{ secrets.jiraHost }}
-          JIRA_USER_EMAIL: ${{ secrets.jiraUsername }}
-          JIRA_API_TOKEN: ${{ secrets.jiraToken }}
-
-      - name: Find Jira Tickets
-        id: find-jira-ticket
-        uses: atlassian/gajira-find-issue-key@master
-        with:
-          string: ${{ inputs.ticketId }}
-
       - name: Comment on Jira ticket
-        uses: atlassian/gajira-comment@master
-        #Only comment on jira ticket if one has been found.§
-        if: ${{ steps.find-jira-ticket.outputs.issue }}
-        with:
-          issue: ${{ steps.find-jira-ticket.outputs.issue }}
-          comment: "*AUTOMATED MESSAGE* ${{inputs.jiraMessage}}"
+        # A failed comment should not fail the deployment
+        continue-on-error: true
+        env:
+          WEBHOOK_URL: ${{ secrets.jiraWebhookUrl }}
+          WEBHOOK_SECRET: ${{ secrets.jiraWebhookSecret }}
+          TICKET_SOURCE: ${{ inputs.ticketId }}
+          PROJECT_KEYS: ${{ inputs.projectKeys }}
+          MESSAGE: ${{ inputs.jiraMessage }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$WEBHOOK_URL" ] || [ -z "$WEBHOOK_SECRET" ]; then
+            echo "::warning::Jira webhook secrets are not set, skipping the Jira comment"
+            exit 0
+          fi
+
+          KEY=$(echo "$TICKET_SOURCE" | grep -oiE "\b($PROJECT_KEYS)-[0-9]+" | head -n 1 | tr '[:lower:]' '[:upper:]' || true)
+          if [ -z "$KEY" ]; then
+            echo "::warning::No Jira ticket found in '$TICKET_SOURCE', skipping the Jira comment"
+            exit 0
+          fi
+
+          COMMENT=$(printf '%s\n- *Branch*: %s\n- *Commit*: [%s|%s] by %s\n- *Build*: [View run|%s]\n\n_🤖 Automated message from GitHub Actions_' \
+            "${MESSAGE%$'\n'}" "$BRANCH" "${GITHUB_SHA::7}" "$COMMIT_URL" "$GITHUB_ACTOR" "$RUN_URL")
+
+          jq -n --arg key "$KEY" --arg message "$COMMENT" '{issues: [$key], message: $message}' |
+            curl -sS --fail-with-body --max-time 30 -X POST "$WEBHOOK_URL" \
+              -H "Content-Type: application/json; charset=utf-8" \
+              -H "X-Automation-Webhook-Token: $WEBHOOK_SECRET" \
+              --data-binary @-
+
+          echo "Comment for $KEY sent to Jira"

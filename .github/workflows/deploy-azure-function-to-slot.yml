@@ -15,15 +15,22 @@ on:
       azure-credentials:
         required: true
         description: 'Azure service principal credentials for login.'
+      jira-webhook-url:
+        required: false
+        description: 'URL of the Jira Automation incoming webhook.'
+      jira-webhook-secret:
+        required: false
+        description: 'Secret of the Jira Automation incoming webhook.'
+      # OBSOLETE: the secrets below are ignored. Remove them once no caller passes them
       jira-user-email:
-        required: true
-        description: 'Email of the Jira user for authentication.'
+        required: false
+        description: 'OBSOLETE, ignored. Use jira-webhook-url and jira-webhook-secret instead.'
       jira-base-url:
-        required: true
-        description: 'Base URL of the Jira instance.'
+        required: false
+        description: 'OBSOLETE, ignored. Use jira-webhook-url and jira-webhook-secret instead.'
       jira-api-token:
-        required: true
-        description: 'API token for the Jira user.'
+        required: false
+        description: 'OBSOLETE, ignored. Use jira-webhook-url and jira-webhook-secret instead.'
 
 jobs:
   setup:
@@ -89,11 +96,11 @@ jobs:
     name: Comment on Jira ticket
     uses: SmarterTechnologies/GithubWorkflows/.github/workflows/comment_on_jira_ticket.yml@main
     with:
-      ticketId: ${{ github.ref_name }} # Dynamically sets the ticket ID to the branch name, e.g. "WP-3746"
+      ticketId: ${{ github.head_ref || github.ref_name }} # Dynamically sets the ticket ID to the branch name, e.g. "WP-3746"
       jiraMessage: |
-        - *Preview link*: https://${{ inputs.functionapp-name }}-${{ needs.setup.outputs.slot-name }}.azurewebsites.net
-        - Changes have been deployed to the slot site.
+        🚀 *Function app deployed to slot: ${{ inputs.functionapp-name }}*
+
+        - *Slot link*: [Open slot|https://${{ inputs.functionapp-name }}-${{ needs.setup.outputs.slot-name }}.azurewebsites.net]
     secrets:
-      jiraUsername: ${{ secrets.jira-user-email }}
-      jiraHost: ${{ secrets.jira-base-url }}
-      jiraToken: ${{ secrets.jira-api-token }}
+      jiraWebhookUrl: ${{ secrets.jira-webhook-url }}
+      jiraWebhookSecret: ${{ secrets.jira-webhook-secret }}

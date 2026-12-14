@@ -42,12 +42,20 @@ on:
     secrets:
       azureCredentialsTestSlots:
         required: true
+      jiraWebhookUrl:
+        required: false
+      jiraWebhookSecret:
+        required: false
+      # OBSOLETE: the secrets below are ignored. Remove them once no caller passes them
       jiraUserEmail:
-        required: true
+        required: false
+        description: 'OBSOLETE, ignored. Use jiraWebhookUrl and jiraWebhookSecret instead.'
       jiraBaseUrl:
-        required: true
+        required: false
+        description: 'OBSOLETE, ignored. Use jiraWebhookUrl and jiraWebhookSecret instead.'
       jiraApiToken:
-        required: true
+        required: false
+        description: 'OBSOLETE, ignored. Use jiraWebhookUrl and jiraWebhookSecret instead.'
 
 jobs:
   create-slot-name:
@@ -94,12 +102,11 @@ jobs:
     name: Comment on Jira ticket
     uses: ./.github/workflows/comment_on_jira_ticket.yml
     with:
-      ticketId: ${{ needs.create-slot-name.outputs.slot-name }}
+      ticketId: ${{ github.head_ref || github.ref_name }}
       jiraMessage: |
-        - *Preview link*: https://${{ inputs.webApp }}-${{ needs.create-slot-name.outputs.slot-name }}.azurewebsites.net
-        - Changes have been deployed to the slot site.
-        - The preview link is shareable, but will be deleted when the branch is deleted.
+        🚀 *Preview ready: ${{ inputs.webApp }}*
+
+        - *Preview link*: [Open preview|https://${{ inputs.webApp }}-${{ needs.create-slot-name.outputs.slot-name }}.azurewebsites.net] (shareable, deleted together with the branch)
     secrets:
-      jiraUsername: ${{ secrets.jiraUserEmail }}
-      jiraHost: ${{ secrets.jiraBaseUrl }}
-      jiraToken: ${{ secrets.jiraApiToken }}
+      jiraWebhookUrl: ${{ secrets.jiraWebhookUrl }}
+      jiraWebhookSecret: ${{ secrets.jiraWebhookSecret }}
