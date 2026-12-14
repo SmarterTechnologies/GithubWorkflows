@@ -106,7 +106,7 @@ jobs:
       jiraMessage: |
         🚀 *Preview ready: ${{ inputs.webApp }}*
 
-        - *Preview link*: [Open preview|https://${{ inputs.webApp }}-${{ needs.create-slot-name.outputs.slot-name }}.azurewebsites.net] (shareable, deleted together with the branch)
+        - *Preview link*: [Open preview|https://${{ inputs.webApp }}-${{ needs.create-slot-name.outputs.slot-name }}.azurewebsites.net]
     secrets:
       jiraWebhookUrl: ${{ secrets.jiraWebhookUrl }}
       jiraWebhookSecret: ${{ secrets.jiraWebhookSecret }}
